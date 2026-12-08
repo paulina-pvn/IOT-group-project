@@ -7,63 +7,12 @@ error_reporting(E_ALL);
 // These are fictional values, not real sensor readings.
 $databaseError = null;
 
-$rooms = [
-    [
-        'name' => 'Room A',
-        'capacity' => 20,
-        'projector' => true,
-        'computers' => false,
-        'temperature' => 22,
-        'humidity' => 45,
-        'co2' => 550,
-        'light' => 450,
-        'noise' => 35,
-    ],
-    [
-        'name' => 'Room B',
-        'capacity' => 35,
-        'projector' => true,
-        'computers' => true,
-        'temperature' => 23,
-        'humidity' => 48,
-        'co2' => 650,
-        'light' => 420,
-        'noise' => 38,
-    ],
-    [
-        'name' => 'Room C',
-        'capacity' => 50,
-        'projector' => false,
-        'computers' => true,
-        'temperature' => 25,
-        'humidity' => 55,
-        'co2' => 900,
-        'light' => 380,
-        'noise' => 45,
-    ],
-];
+$rooms = require dirname(__DIR__) . '/database/sample-rooms.php';
+
+require_once dirname(__DIR__) . '/database/room-scoring.php';
 
 // Simple illustrative score for testing the interface.
 // The final AHP decision engine will replace this.
-function demoScore($room, $preference = 'balanced') {
-    $score = 100;
-
-    $score -= abs($room['temperature'] - 22) * 5;
-    $score -= abs($room['humidity'] - 45) * 0.3;
-    $score -= max(0, $room['co2'] - 600) / 50;
-    $score -= abs($room['light'] - 450) / 30;
-    $score -= max(0, $room['noise'] - 35) * 0.5;
-
-    if ($preference === 'quiet') {
-        $score -= max(0, $room['noise'] - 35) * 2;
-    }
-
-    if ($preference === 'air') {
-        $score -= max(0, $room['co2'] - 600) / 20;
-    }
-
-    return round(max(0, min(100, $score)));
-}
 
 $capacity = max(0, (int) ($_GET['capacity'] ?? 0));
 $needsProjector = isset($_GET['projector']);
