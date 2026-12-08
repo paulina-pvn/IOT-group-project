@@ -11,6 +11,7 @@ $rooms = require dirname(__DIR__) . '/database/sample-rooms.php';
 
 require_once dirname(__DIR__) . '/database/room-scoring.php';
 
+require_once dirname(__DIR__) . '/database/room-filtering.php';
 // Simple illustrative score for testing the interface.
 // The final AHP decision engine will replace this.
 
@@ -25,24 +26,19 @@ if (!in_array($comfortPreference, $allowedPreferences, true)) {
     $comfortPreference = 'balanced';
 }
 
-$results = [];
 
-foreach ($rooms as $room) {
-    if ($room['capacity'] < $capacity) {
-        continue;
-    }
+$results = filterRooms(
+    $rooms,
+    $capacity,
+    $needsProjector,
+    $needsComputers
+);
 
-    if ($needsProjector && !$room['projector']) {
-        continue;
-    }
-
-    if ($needsComputers && !$room['computers']) {
-        continue;
-    }
-
+foreach ($results as &$room) {
     $room['score'] = demoScore($room, $comfortPreference);
-    $results[] = $room;
 }
+unset($room);
+
 
 usort($results, function ($a, $b) {
     return $b['score'] <=> $a['score'];
