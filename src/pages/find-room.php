@@ -3,53 +3,49 @@
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
-require dirname(__DIR__) . '/db.php';
-
+// Temporary sample rooms for MVP development.
+// These are fictional values, not real sensor readings.
 $databaseError = null;
-$rooms = [];
 
-try {
-    $rows = db_rows(
-        'SELECT r.name,
-                r.seating_capacity AS capacity,
-                r.videoprojector AS projector,
-                (r.computers > 0) AS computers,
-                round(s.temperature::numeric, 1) AS temperature,
-                round(s.humidity::numeric, 0) AS humidity,
-                round(s.co2::numeric, 0) AS co2,
-                round(s.light::numeric, 0) AS light,
-                round(s.sound::numeric, 0) AS noise
-         FROM sensor_rooms r
-         JOIN LATERAL (
-             SELECT temperature, humidity, co2, light, sound
-             FROM sensor_readings
-             WHERE room_name = r.name
-             ORDER BY measured_at DESC
-             LIMIT 1
-         ) s ON true
-         ORDER BY r.name'
-    );
-
-    foreach ($rows as $row) {
-        $rooms[] = [
-            'name' => $row['name'],
-            'capacity' => (int) $row['capacity'],
-            'projector' => in_array($row['projector'], [true, 't', 'true', '1', 1], true),
-            'computers' => in_array($row['computers'], [true, 't', 'true', '1', 1], true),
-            'temperature' => (float) $row['temperature'],
-            'humidity' => (float) $row['humidity'],
-            'co2' => (float) $row['co2'],
-            'light' => (float) $row['light'],
-            'noise' => (float) $row['noise'],
-        ];
-    }
-} catch (RuntimeException $exception) {
-    $databaseError = $exception->getMessage();
-}
+$rooms = [
+    [
+        'name' => 'Room A',
+        'capacity' => 20,
+        'projector' => true,
+        'computers' => false,
+        'temperature' => 22,
+        'humidity' => 45,
+        'co2' => 550,
+        'light' => 450,
+        'noise' => 35,
+    ],
+    [
+        'name' => 'Room B',
+        'capacity' => 35,
+        'projector' => true,
+        'computers' => true,
+        'temperature' => 23,
+        'humidity' => 48,
+        'co2' => 650,
+        'light' => 420,
+        'noise' => 38,
+    ],
+    [
+        'name' => 'Room C',
+        'capacity' => 50,
+        'projector' => false,
+        'computers' => true,
+        'temperature' => 25,
+        'humidity' => 55,
+        'co2' => 900,
+        'light' => 380,
+        'noise' => 45,
+    ],
+];
 
 // Simple illustrative score for testing the interface.
 // The final AHP decision engine will replace this.
-function demoScore($room) {
+function demoScore($room, $preference = 'balanced') {
     $score = 100;
 
     $score -= abs($room['temperature'] - 22) * 5;
@@ -58,12 +54,27 @@ function demoScore($room) {
     $score -= abs($room['light'] - 450) / 30;
     $score -= max(0, $room['noise'] - 35) * 0.5;
 
+    if ($preference === 'quiet') {
+        $score -= max(0, $room['noise'] - 35) * 2;
+    }
+
+    if ($preference === 'air') {
+        $score -= max(0, $room['co2'] - 600) / 20;
+    }
+
     return round(max(0, min(100, $score)));
 }
 
 $capacity = max(0, (int) ($_GET['capacity'] ?? 0));
 $needsProjector = isset($_GET['projector']);
 $needsComputers = isset($_GET['computers']);
+$comfortPreference = $_GET['comfort'] ?? 'balanced';
+
+$allowedPreferences = ['balanced', 'quiet', 'air'];
+
+if (!in_array($comfortPreference, $allowedPreferences, true)) {
+    $comfortPreference = 'balanced';
+}
 
 $results = [];
 
@@ -80,7 +91,7 @@ foreach ($rooms as $room) {
         continue;
     }
 
-    $room['score'] = demoScore($room);
+    $room['score'] = demoScore($room, $comfortPreference);
     $results[] = $room;
 }
 
@@ -149,6 +160,26 @@ usort($results, function ($a, $b) {
             >
             Computers required
         </label>
+        <div class="filter-field">
+            <label for="comfort">Comfort preference</label>
+
+            <select id="comfort" name="comfort">
+                <option value="balanced"
+                    <?= $comfortPreference === 'balanced' ? 'selected' : '' ?>>
+            Balanced comfort
+        </option>
+
+        <option value="quiet"
+            <?= $comfortPreference === 'quiet' ? 'selected' : '' ?>>
+            Quiet environment
+        </option>
+
+        <option value="air"
+            <?= $comfortPreference === 'air' ? 'selected' : '' ?>>
+            Better air quality
+        </option>
+    </select>
+</div>
 
         <button type="submit" class="primary-button">
             Find Rooms
@@ -170,7 +201,8 @@ usort($results, function ($a, $b) {
         <?php endif; ?>
 
         <p class="demo-notice">
-            Measurements come from the database. The score is still a simple demo formula, not AHP.
+            Showing fictional sample data for MVP testing.
+            Scores use a demo formula, not the final AHP algorithm.
         </p>
 
         <p class="results-count">
@@ -199,6 +231,17 @@ usort($results, function ($a, $b) {
 
                     <p class="capacity">
                         Capacity: <?= $room['capacity'] ?> people
+                    </p>
+                    <p class="recommendation-reason">
+                        <?php if ($comfortPreference === 'quiet'): ?>
+                            Ranked with extra emphasis on noise levels
+                            (<?= $room['noise'] ?> dB).
+                        <?php elseif ($comfortPreference === 'air'): ?>
+                            Ranked with extra emphasis on air quality
+                            (CO₂: <?= $room['co2'] ?> ppm).
+                        <?php else: ?>
+                            Ranked based on overall environmental comfort.
+                        <?php endif; ?>
                     </p>
 
                     <div class="sensor-grid">
