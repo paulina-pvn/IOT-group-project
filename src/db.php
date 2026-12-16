@@ -16,7 +16,7 @@ function database_url(): string
     throw new RuntimeException('Database settings were not found.');
 }
 
-function db_rows(string $query, array $params = []): array
+function db_query(string $query, array $params = []): array
 {
     $databaseUrl = database_url();
     $parts = parse_url($databaseUrl);
@@ -40,17 +40,28 @@ function db_rows(string $query, array $params = []): array
 
     $response = curl_exec($handle);
     $status = curl_getinfo($handle, CURLINFO_HTTP_CODE);
-    $error = curl_error($handle);
-    curl_close($handle);
 
     if ($response === false || $status >= 400) {
+        $detail = is_string($response) ? trim($response) : '';
+        if ($detail !== '') {
+            error_log("[ComfortRoom] Neon SQL error ({$status}): {$detail}");
+        } else {
+            error_log("[ComfortRoom] Neon SQL request failed with status {$status}");
+        }
+
         throw new RuntimeException('The database could not be reached.');
     }
 
     $decoded = json_decode($response, true);
     if (!is_array($decoded) || !isset($decoded['rows'])) {
-        throw new RuntimeException('The database returned an unexpected response.');
+        error_log('[ComfortRoom] Neon SQL returned an unexpected response.');
+        throw new RuntimeException('The database could not be reached.');
     }
 
-    return $decoded['rows'];
+    return $decoded;
+}
+
+function db_rows(string $query, array $params = []): array
+{
+    return db_query($query, $params)['rows'];
 }
