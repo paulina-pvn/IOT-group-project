@@ -16,11 +16,12 @@ try {
     $rooms = [];
 }
 
-require_once dirname(__DIR__) . '/database/room-scoring.php';
+require_once dirname(__DIR__) . '/database/ahp.php';
+require_once dirname(__DIR__) . '/database/room-profiles.php';
 
 require_once dirname(__DIR__) . '/database/room-filtering.php';
-// Simple illustrative score for testing the interface.
-// The final AHP decision engine will replace this.
+
+//AHP algorithm
 
 $capacity = max(0, (int) ($_GET['capacity'] ?? 0));
 $needsProjector = isset($_GET['projector']);
@@ -41,23 +42,92 @@ $results = filterRooms(
     $needsComputers
 );
 
-foreach ($results as &$room) {
-    $room['score'] = demoScore($room, $comfortPreference);
+
+$profiles = [
+    'temperature' => [16, 20, 24, 28],
+    'humidity' => [20, 40, 60, 80],
+    'co2' => [800, 1600],
+    'light' => [100, 300, 600, 900],
+    'noise' => [35, 70]
+];
+
+$criteria = ['temperature', 'humidity', 'co2', 'light', 'noise'];
+
+// Default: all five criteria are equally important.
+$importance = array_fill_keys($criteria, 1);
+
+// Adjust importance based on the selected preference.
+if ($comfortPreference === 'quiet') {
+    $importance['noise'] = 4;
+} elseif ($comfortPreference === 'air') {
+    $importance['co2'] = 4;
 }
-unset($room);
+
+// Build the AHP comparison matrix.
+$comparisonMatrix = [];
+
+foreach ($criteria as $criterionA) {
+    $row = [];
+
+    foreach ($criteria as $criterionB) {
+        $row[] = $importance[$criterionA] / $importance[$criterionB];
+    }
+
+    $comparisonMatrix[] = $row;
+}
+
+$weights = array_combine(
+    $criteria,
+    ahpWeights($comparisonMatrix)
+);
+
+// Calculate suitability scores for the filtered rooms.
+$scoresByCriterion = array_fill_keys($criteria, []);
+$rankableRooms = [];
+
+foreach ($results as $room) {
+    $scores = scoreRoomSensors($room, $profiles);
+
+    if (!roomHasCompleteScores($scores)) {
+        continue;
+    }
+
+    foreach ($criteria as $criterion) {
+        $scoresByCriterion[$criterion][$room['name']] =
+            $scores[$criterion];
+    }
+
+    $rankableRooms[] = $room;
+}
+
+$results = $rankableRooms;
+
+// Calculate the final ranking.
+if (!empty($results)) {
+    $priorities = normalizedRoomPrioritiesByCriterion(
+        $scoresByCriterion
+    );
+
+    $ranking = ahpRankRooms($weights, $priorities);
+
+    foreach ($results as &$room) {
+        $room['score'] = $ranking[$room['name']] * 100;
+    }
+    unset($room);
+
+    usort($results, function ($a, $b) {
+        return $b['score'] <=> $a['score'];
+    });
+}
 
 
-usort($results, function ($a, $b) {
-    return $b['score'] <=> $a['score'];
-});
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Find a Room — ComfortRoom</title>
     <link rel="stylesheet" href="../assets/css/style.css">
 </head>
@@ -156,7 +226,9 @@ usort($results, function ($a, $b) {
             Showing historical sensor measurements from the Neon database
             (latest available readings: November 2024).
             These are not live sensor readings.
-            Comfort scores currently use a demo formula, not the final AHP algorithm.
+            Rooms are ranked using an AHP-based method and illustrative
+            environmental profiles. Percentages represent relative priorities,
+            not environmental safety scores.
         </p>
 
         <p class="results-count">
@@ -179,7 +251,7 @@ usort($results, function ($a, $b) {
                             <?= htmlspecialchars($room['name']) ?>
                         </h3>
                         <span class="score">
-                            <?= $room['score'] ?>/100
+                            <?= number_format($room['score'], 1) ?>%
                         </span>
                     </div>
 
