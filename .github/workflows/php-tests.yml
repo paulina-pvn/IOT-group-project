@@ -30,3 +30,6 @@ jobs:
 
       - name: Test room ranking
         run: php tests/room-ranking-test.php
+
+      - name: Test AHP decision algorithm
+        run: php tests/ahp-test.php
