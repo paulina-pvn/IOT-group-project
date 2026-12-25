@@ -3,11 +3,18 @@
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
-// Temporary sample rooms for MVP development.
-// These are fictional values, not real sensor readings.
+// Load room facilities and historical sensor data from Neon.
 $databaseError = null;
 
-$rooms = require dirname(__DIR__) . '/database/sample-rooms.php';
+require_once dirname(__DIR__) . '/database/get-rooms-with-readings.php';
+
+try {
+    $rooms = get_rooms_with_readings();
+} catch (Throwable $e) {
+    error_log($e->getMessage());
+    $databaseError = 'Unable to load room data. Please try again later.';
+    $rooms = [];
+}
 
 require_once dirname(__DIR__) . '/database/room-scoring.php';
 
@@ -146,8 +153,10 @@ usort($results, function ($a, $b) {
         <?php endif; ?>
 
         <p class="demo-notice">
-            Showing fictional sample data for MVP testing.
-            Scores use a demo formula, not the final AHP algorithm.
+            Showing historical sensor measurements from the Neon database
+            (latest available readings: November 2024).
+            These are not live sensor readings.
+            Comfort scores currently use a demo formula, not the final AHP algorithm.
         </p>
 
         <p class="results-count">
